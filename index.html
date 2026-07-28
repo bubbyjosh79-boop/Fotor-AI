@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PixelCraft - Online Image Editor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1e1e1e;
+            color: #e0e0e0;
+            overflow: hidden;
+            height: 100vh;
+        }
+        .app {
+            display: flex;
+            height: 100vh;
+        }
+        /* Toolbar */
+        .toolbar {
+            width: 60px;
+            background: #2d2d2d;
+            border-right: 1px solid #3d3d3d;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px 0;
+            gap: 8px;
+        }
+        .tool-btn {
+            width: 40px;
+            height: 40px;
+            border: none;
+            background: transparent;
+            color: #ccc;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            transition: all 0.2s;
+        }
+        .tool-btn:hover { background: #3d3d3d; color: #fff; }
+        .tool-btn.active { background: #0d6efd; color: #fff; }
+
+        /* Sidebar */
+        .sidebar {
+            width: 260px;
+            background: #252525;
+            border-left: 1px solid #3d3d3d;
+            display: flex;
+            flex-direction: column;
+        }
+        .panel {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+        }
+        .panel h3 {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #888;
+            margin-bottom: 12px;
+        }
+        .layer-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px;
+            background: #2d2d2d;
+            border-radius: 6px;
+            margin-bottom: 6px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .layer-item.active { background: #0d6efd; }
+        .layer-thumb {
+            width: 30px; height: 30px;
+            background: #444;
+            border-radius: 3px;
+            border: 1px solid #555;
+        }
+
+        /* Adjustments */
+        .adjustment {
+            margin-bottom: 15px;
+        }
+        .adjustment label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            margin-bottom: 6px;
+        }
+        input[type="range"] {
+            width: 100%;
+            accent-color: #0d6efd;
+        }
+
+        /* Canvas Area */
+        .canvas-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #1a1a1a;
+        }
+        .top-bar {
+            height: 45px;
+            background: #2d2d2d;
+            border-bottom: 1px solid #3d3d3d;
+            display: flex;
+            align-items: center;
+            padding: 0 15px;
+            gap: 10px;
+        }
+        .btn {
+            padding: 6px 14px;
+            background: #0d6efd;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .btn:hover { background: #0b5ed7; }
+        .btn-secondary {
+            background: #444;
+        }
+        .viewport {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: auto;
+            padding: 20px;
+        }
+        canvas {
+            background: white;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+            cursor: crosshair;
+        }
+        input[type="file"] { display: none; }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <!-- Tools -->
+        <div class="toolbar">
+            <button class="tool-btn active" onclick="setTool('brush')" title="Brush">✏️</button>
+            <button class="tool-btn" onclick="setTool('eraser')" title="Eraser">🧼</button>
+            <button class="tool-btn" onclick="setTool('picker')" title="Color Picker">💧</button>
+            <div style="height: 1px; background: #444; width: 30px; margin: 5px 0;"></div>
+            <button class="tool-btn" onclick="document.getElementById('fileInput').click()" title="Open Image">📂</button>
+            <button class="tool-btn" onclick="downloadImage()" title="Export">💾</button>
+            <button class="tool-btn" onclick="clearCanvas()" title="Clear">🗑️</button>
+            <div style="height: 1px; background: #444; width: 30px; margin: 5px 0;"></div>
+            <input type="color" id="colorPicker" value="#000000" style="width: 30px; height: 30px; border: none; border-radius: 50%; cursor: pointer;" onchange="currentColor = this.value">
+        </div>
+
+        <!-- Canvas -->
+        <div class="canvas-area">
+            <div class="top-bar">
+                <button class="btn btn-secondary" onclick="applyFilter('grayscale')">Grayscale</button>
+                <button class="btn btn-secondary" onclick="applyFilter('sepia')">Sepia</button>
+                <button class="btn btn-secondary" onclick="applyFilter('invert')">Invert</button>
+                <button class="btn btn-secondary" onclick="applyFilter('blur')">Blur</button>
+                <button class="btn" onclick="resetFilters()">Reset</button>
+                <span id="coords" style="margin-left: auto; font-size: 12px; color: #888;">0, 0</span>
+            </div>
+            <div class="viewport">
+                <canvas id="canvas" width="800" height="600"></canvas>
+            </div>
+        </div>
+
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="panel">
+                <h3>Adjustments</h3>
+                <div class="adjustment">
+                    <label>Brightness <span id="brightnessVal">100%</span></label>
+                    <input type="range" min="0" max="200" value="100" oninput="adjustImage('brightness', this.value)">
+                </div>
+                <div class="adjustment">
+                    <label>Contrast <span id="contrastVal">100%</span></label>
+                    <input type="range" min="0" max="200" value="100" oninput="adjustImage('contrast', this.value)">
+                </div>
+                <div class="adjustment">
+                    <label>Saturation <span id="saturationVal">100%</span></label>
+                    <input type="range" min="0" max="200" value="100" oninput="adjustImage('saturate', this.value)">
+                </div>
+                
+                <h3 style="margin-top: 25px;">Layers</h3>
+                <div class="layer-item active">
+                    <div class="layer-thumb"></div>
+                    <span>Background</span>
+                </div>
+                <div class="layer-item">
+                    <div class="layer-thumb"></div>
+                    <span>Layer 1</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <input type="file" id="fileInput" accept="image/*" onchange="loadImage(event)">
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let isDrawing = false;
+        let currentTool = 'brush';
+        let currentColor = '#000000';
+        let brushSize = 5;
+        let originalImageData = null;
+        let currentImage = null;
+
+        // Initialize with white background
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        saveState();
+
+        function setTool(tool) {
+            currentTool = tool;
+            document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+            canvas.style.cursor = tool === 'picker' ? 'crosshair' : 'crosshair';
+        }
+
+        // Drawing
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseup', stopDrawing);
+        canvas.addEventListener('mouseout', stopDrawing);
+
+        function startDrawing(e) {
+            isDrawing = true;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            if (currentTool === 'picker') {
+                const pixel = ctx.getImageData(x, y, 1, 1).data;
+                currentColor = `rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`;
+                document.getElementById('colorPicker').value = rgbToHex(pixel[0], pixel[1], pixel[2]);
+                return;
+            }
+
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+        }
+
+        function draw(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            document.getElementById('coords').textContent = `${Math.round(x)}, ${Math.round(y)}`;
+
+            if (!isDrawing || currentTool === 'picker') return;
+
+            ctx.lineWidth = brushSize;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (currentTool === 'brush') {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.strokeStyle = currentColor;
+            } else if (currentTool === 'eraser') {
+                ctx.globalCompositeOperation = 'destination-out';
+            }
+
+            ctx.lineTo(x, y);
+            ctx.stroke();
+        }
+
+        function stopDrawing() {
+            if (isDrawing) {
+                isDrawing = false;
+                ctx.closePath();
+                saveState();
+            }
+        }
+
+        // Image loading
+        function loadImage(event) {
+            const file = event.target.files[0];
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    ctx.drawImage(img, 0, 0);
+                    currentImage = img;
+                    saveState();
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Filters using CSS-like canvas filters
+        function applyFilter(type) {
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+            const tempCtx = tempCanvas.getContext('2d');
+
+            if (type === 'grayscale') tempCtx.filter = 'grayscale(100%)';
+            else if (type === 'sepia') tempCtx.filter = 'sepia(100%)';
+            else if (type === 'invert') tempCtx.filter = 'invert(100%)';
+            else if (type === 'blur') tempCtx.filter = 'blur(5px)';
+
+            tempCtx.drawImage(canvas, 0, 0);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.filter = 'none';
+            ctx.drawImage(tempCanvas, 0, 0);
+            saveState();
+        }
+
+        function adjustImage(type, value) {
+            if (!originalImageData) return;
+            
+            const percent = value + '%';
+            if (type === 'brightness') document.getElementById('brightnessVal').textContent = percent;
+            if (type === 'contrast') document.getElementById('contrastVal').textContent = percent;
+            if (type === 'saturate') document.getElementById('saturationVal').textContent = percent;
+
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            tempCtx.filter = `brightness(${document.querySelector('input[oninput*="brightness"]').value}%) 
+                              contrast(${document.querySelector('input[oninput*="contrast"]').value}%) 
+                              saturate(${document.querySelector('input[oninput*="saturate"]').value}%)`;
+            tempCtx.drawImage(canvas, 0, 0);
+            
+            // Note: Real implementation needs proper state management
+        }
+
+        function resetFilters() {
+            if (originalImageData) {
+                ctx.putImageData(originalImageData, 0, 0);
+            }
+            document.querySelectorAll('input[type="range"]').forEach(input => input.value = 100);
+            document.getElementById('brightnessVal').textContent = '100%';
+            document.getElementById('contrastVal').textContent = '100%';
+            document.getElementById('saturationVal').textContent = '100%';
+        }
+
+        function saveState() {
+            originalImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        }
+
+        function clearCanvas() {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            saveState();
+        }
+
+        function downloadImage() {
+            const link = document.createElement('a');
+            link.download = 'edited-image.png';
+            link.href = canvas.toDataURL();
+            link.click();
+        }
+
+        function rgbToHex(r, g, b) {
+            return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+        }
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.key === 'z') {
+                // Undo logic would go here
+            }
+            if (e.key === 'b') setTool('brush');
+            if (e.key === 'e') setTool('eraser');
+        });
+    </script>
+</body>
+</html>
